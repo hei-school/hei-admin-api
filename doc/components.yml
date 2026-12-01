@@ -167,6 +167,18 @@ components:
       required: true
       schema:
         type: string
+    PathTimetableImportId:
+      name: import_id
+      in: path
+      required: true
+      schema:
+        type: string
+    PathTimetableVersionId:
+      name: version_id
+      in: path
+      required: true
+      schema:
+        type: string
     RetakeExamStatuses:
       name: retake_exam_status
       in: query
@@ -3384,3 +3396,256 @@ components:
           type: boolean
         resolutionStatus:
           $ref: '#/components/schemas/NotificationResolutionStatus'
+    TimetableScope:
+      type: object
+      properties:
+        all_promotions:
+          type: boolean
+        promotion_ids:
+          type: array
+          items:
+            type: string
+    TimetableImportStatus:
+      type: string
+      enum:
+        - INVALID
+        - BLOCKED
+        - EMPTY
+        - READY
+        - PUBLISHED
+    TimetablePreviewStatus:
+      type: string
+      enum:
+        - BLOCKED
+        - EMPTY
+        - READY
+    TimetableIssueSeverity:
+      type: string
+      description: An ERROR blocks the publication, a WARNING does not.
+      enum:
+        - ERROR
+        - WARNING
+    TimetableIssueCode:
+      type: string
+      enum:
+        - INVALID_TEMPLATE
+        - NO_SLOT
+        - INVALID_ROW
+        - DUPLICATE_SLOT
+        - PAST_SLOT_NOT_IN_CALENDAR
+        - STARTED_EVENT_KEPT
+        - GROUP_OVERLAP
+        - ROOM_OVERLAP
+        - EMPTIED_DAY
+        - PROMOTION_WITHOUT_SLOT
+        - CALENDAR_CHANGED
+        - PUBLICATION_ABANDONED
+    TimetableIssue:
+      type: object
+      properties:
+        severity:
+          $ref: '#/components/schemas/TimetableIssueSeverity'
+        code:
+          $ref: '#/components/schemas/TimetableIssueCode'
+        line:
+          type: integer
+          description: Line of the xlsx file, when the issue comes from a line.
+        message:
+          type: string
+        event_ids:
+          type: array
+          items:
+            type: string
+    TimetableSlot:
+      type: object
+      properties:
+        event_id:
+          type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupIdentifier'
+        begin_datetime:
+          type: string
+          format: date-time
+        end_datetime:
+          type: string
+          format: date-time
+        event_type:
+          $ref: '#/components/schemas/EventType'
+        room:
+          $ref: '#/components/schemas/RoomEnum'
+        place:
+          $ref: '#/components/schemas/PlaceEnum'
+        course_id:
+          type: string
+        course_code:
+          type: string
+        planner_id:
+          type: string
+        planner_ref:
+          type: string
+        is_online:
+          type: boolean
+        title:
+          type: string
+    TimetableChangeOperation:
+      type: string
+      enum:
+        - CREATE
+        - UPDATE
+        - DELETE
+        - RESURRECT
+    TimetableSkipReason:
+      type: string
+      enum:
+        - STARTED
+        - STARTED_BEFORE_PUBLICATION
+        - TARGET_IN_PAST
+    TimetableChange:
+      type: object
+      properties:
+        operation:
+          $ref: '#/components/schemas/TimetableChangeOperation'
+        event_id:
+          type: string
+        before:
+          $ref: '#/components/schemas/TimetableSlot'
+        after:
+          $ref: '#/components/schemas/TimetableSlot'
+        applied:
+          type: boolean
+          description: False when the change is skipped, see skip_reason.
+        skip_reason:
+          $ref: '#/components/schemas/TimetableSkipReason'
+    TimetableChangeSummary:
+      type: object
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+        deleted:
+          type: integer
+        resurrected:
+          type: integer
+        skipped:
+          type: integer
+    TimetableImport:
+      type: object
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/TimetableImportStatus'
+        file_name:
+          type: string
+        scope:
+          $ref: '#/components/schemas/TimetableScope'
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+          description: Last day of the period, included.
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          $ref: '#/components/schemas/UserIdentifier'
+        summary:
+          $ref: '#/components/schemas/TimetableChangeSummary'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimetableIssue'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimetableChange'
+    TimetableImportFile:
+      type: object
+      properties:
+        file_name:
+          type: string
+        url:
+          type: string
+    TimetableVersionType:
+      type: string
+      enum:
+        - IMPORT
+        - MANUAL
+        - CORRECTION
+        - ROLLBACK
+    TimetableVersionStatus:
+      type: string
+      enum:
+        - PENDING
+        - PUBLISHED
+        - FAILED
+    TimetableVersion:
+      type: object
+      properties:
+        id:
+          type: string
+        number:
+          type: integer
+          description: Set once the version is PUBLISHED.
+        type:
+          $ref: '#/components/schemas/TimetableVersionType'
+        status:
+          $ref: '#/components/schemas/TimetableVersionStatus'
+        import_id:
+          type: string
+        rollback_target:
+          type: integer
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        created_at:
+          type: string
+          format: date-time
+        published_at:
+          type: string
+          format: date-time
+        author:
+          $ref: '#/components/schemas/UserIdentifier'
+        summary:
+          $ref: '#/components/schemas/TimetableChangeSummary'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimetableIssue'
+    TimetableRollbackPreview:
+      type: object
+      properties:
+        target_version:
+          type: integer
+        status:
+          $ref: '#/components/schemas/TimetablePreviewStatus'
+        preview_hash:
+          type: string
+        summary:
+          $ref: '#/components/schemas/TimetableChangeSummary'
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimetableIssue'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimetableChange'
+    CreateTimetableRollback:
+      type: object
+      required:
+        - target_version
+        - preview_hash
+      properties:
+        target_version:
+          type: integer
+        preview_hash:
+          type: string

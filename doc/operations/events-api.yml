@@ -527,3 +527,320 @@ operations:
           $ref: '../components.yml#/components/responses/429'
         '500':
           $ref: '../components.yml#/components/responses/500'
+  timetableTemplate:
+    get:
+      tags:
+        - Events
+      summary: Download the empty xlsx template used to import a timetable
+      operationId: getTimetableTemplate
+      responses:
+        '200':
+          description: The xlsx template
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableImports:
+    get:
+      tags:
+        - Events
+      summary: Get timetable imports, most recent first
+      operationId: getTimetableImports
+      parameters:
+        - $ref: '../components.yml#/components/parameters/Page'
+        - $ref: '../components.yml#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: List of timetable imports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '../components.yml#/components/schemas/TimetableImport'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+    post:
+      tags:
+        - Events
+      summary: Upload a timetable xlsx file and compute its preview
+      description: >-
+        Nothing is written to the calendar. The file is the source of truth for
+        its period (from its first to its last day) and for the chosen
+        promotions: every upcoming event of those promotions inside the period
+        that is not in the file will be deleted at publication.
+      operationId: createTimetableImport
+      parameters:
+        - name: promotion_ids
+          in: query
+          required: false
+          description: Promotions covered by the file. All promotions when empty.
+          schema:
+            type: array
+            items:
+              type: string
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '../components.yml#/components/schemas/UploadFile'
+      responses:
+        '200':
+          description: The import and its preview
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/TimetableImport'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableImportById:
+    get:
+      tags:
+        - Events
+      summary: Get a timetable import and its preview
+      operationId: getTimetableImportById
+      parameters:
+        - $ref: '../components.yml#/components/parameters/PathTimetableImportId'
+      responses:
+        '200':
+          description: The timetable import
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/TimetableImport'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableImportFile:
+    get:
+      tags:
+        - Events
+      summary: Get a temporary download link of the xlsx file of an import
+      operationId: getTimetableImportFile
+      parameters:
+        - $ref: '../components.yml#/components/parameters/PathTimetableImportId'
+      responses:
+        '200':
+          description: The download link
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/TimetableImportFile'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableImportPublication:
+    post:
+      tags:
+        - Events
+      summary: Publish a READY timetable import
+      description: >-
+        The publication is asynchronous: a PENDING version is returned, then
+        becomes PUBLISHED or FAILED. It fails when the calendar changed since
+        the preview or when an overlap appeared.
+      operationId: publishTimetableImport
+      parameters:
+        - $ref: '../components.yml#/components/parameters/PathTimetableImportId'
+      responses:
+        '202':
+          description: The pending version
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/TimetableVersion'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableVersions:
+    get:
+      tags:
+        - Events
+      summary: Get the timetable history, most recent first
+      operationId: getTimetableVersions
+      parameters:
+        - $ref: '../components.yml#/components/parameters/Page'
+        - $ref: '../components.yml#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: List of timetable versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '../components.yml#/components/schemas/TimetableVersion'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableVersionById:
+    get:
+      tags:
+        - Events
+      summary: Get a timetable version
+      operationId: getTimetableVersionById
+      parameters:
+        - $ref: '../components.yml#/components/parameters/PathTimetableVersionId'
+      responses:
+        '200':
+          description: The timetable version
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/TimetableVersion'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableVersionChanges:
+    get:
+      tags:
+        - Events
+      summary: Get the changes of a timetable version
+      operationId: getTimetableVersionChanges
+      parameters:
+        - $ref: '../components.yml#/components/parameters/PathTimetableVersionId'
+        - $ref: '../components.yml#/components/parameters/Page'
+        - $ref: '../components.yml#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: List of changes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '../components.yml#/components/schemas/TimetableChange'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableRollbackPreview:
+    get:
+      tags:
+        - Events
+      summary: Preview the restoration of the timetable as it was right after a version
+      description: Version 0 is the state before the first import.
+      operationId: getTimetableRollbackPreview
+      parameters:
+        - name: target_version
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: The rollback preview
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/TimetableRollbackPreview'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
+  timetableRollbacks:
+    post:
+      tags:
+        - Events
+      summary: Restore the timetable as it was right after a version
+      description: >-
+        Asynchronous, like a publication. It fails when the calendar changed
+        since the preview (preview_hash) or when an overlap appeared.
+      operationId: createTimetableRollback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../components.yml#/components/schemas/CreateTimetableRollback'
+      responses:
+        '202':
+          description: The pending version
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/TimetableVersion'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
