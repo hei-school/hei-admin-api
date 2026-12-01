@@ -426,6 +426,27 @@ paths:
     $ref: './operations/complaint-api.yml#/operations/complaintRoutings'
   /complaint-routings/last:
     $ref: './operations/complaint-api.yml#/operations/lastComplaintRouting'
+  # Timetable
+  /timetable/template:
+    $ref: './operations/events-api.yml#/operations/timetableTemplate'
+  /timetable/imports:
+    $ref: './operations/events-api.yml#/operations/timetableImports'
+  '/timetable/imports/{import_id}':
+    $ref: './operations/events-api.yml#/operations/timetableImportById'
+  '/timetable/imports/{import_id}/file':
+    $ref: './operations/events-api.yml#/operations/timetableImportFile'
+  '/timetable/imports/{import_id}/publication':
+    $ref: './operations/events-api.yml#/operations/timetableImportPublication'
+  /timetable/versions:
+    $ref: './operations/events-api.yml#/operations/timetableVersions'
+  '/timetable/versions/{version_id}':
+    $ref: './operations/events-api.yml#/operations/timetableVersionById'
+  '/timetable/versions/{version_id}/changes':
+    $ref: './operations/events-api.yml#/operations/timetableVersionChanges'
+  /timetable/rollback_preview:
+    $ref: './operations/events-api.yml#/operations/timetableRollbackPreview'
+  /timetable/rollbacks:
+    $ref: './operations/events-api.yml#/operations/timetableRollbacks'
   # Documenso
   /documenso-templates:
     $ref: './operations/documenso-api.yml#/operations/documensoTemplates'
