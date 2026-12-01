@@ -94,7 +94,7 @@ class DirtyEventServiceTest extends FacadeITMockedThirdParties {
                 randomGroup.stream().map(groupMapper::toRest).toList()));
     var createdEvents =
         subject.createOrUpdateEvent(
-            List.of(creatableEvent), CreateEventFrequency.builder().build());
+            List.of(creatableEvent), CreateEventFrequency.builder().build(), planner);
 
     var eventParticipants =
         participantService.getEventParticipants(
@@ -131,7 +131,7 @@ class DirtyEventServiceTest extends FacadeITMockedThirdParties {
                 randomGroups.stream().map(groupMapper::toRest).toList()));
     var randomCourseEvent =
         subject.createOrUpdateEvent(
-            List.of(creatableEvent), CreateEventFrequency.builder().build());
+            List.of(creatableEvent), CreateEventFrequency.builder().build(), planner);
 
     var eventParticipants =
         participantService.getEventParticipants(
@@ -147,7 +147,8 @@ class DirtyEventServiceTest extends FacadeITMockedThirdParties {
     assertEquals(randomUsers.getFirst(), eventParticipants.getFirst().getParticipant());
 
     // Assert that participant is not duplicated
-    subject.createOrUpdateEvent(List.of(creatableEvent), CreateEventFrequency.builder().build());
+    subject.createOrUpdateEvent(
+        List.of(creatableEvent), CreateEventFrequency.builder().build(), planner);
 
     assertEquals(1, eventParticipants.size());
   }
@@ -171,7 +172,8 @@ class DirtyEventServiceTest extends FacadeITMockedThirdParties {
                 .eventFrequencyNumber(new EventFrequencyNumber(3))
                 .frequencyBeginningHour("10:00")
                 .frequencyEndingHour("11:00")
-                .build());
+                .build(),
+            planner);
 
     // The count of the event must match
     assertEquals(4, createdEvent.size());
@@ -218,7 +220,8 @@ class DirtyEventServiceTest extends FacadeITMockedThirdParties {
                         now(),
                         now().plusSeconds(60),
                         randomGroups.stream().map(groupMapper::toRest).toList()))),
-            CreateEventFrequency.builder().build());
+            CreateEventFrequency.builder().build(),
+            planner);
 
     var eventParticipants =
         participantService.getEventParticipants(
@@ -265,7 +268,8 @@ class DirtyEventServiceTest extends FacadeITMockedThirdParties {
                         now(),
                         now().plusSeconds(60),
                         randomGroups.stream().map(groupMapper::toRest).toList()))),
-            CreateEventFrequency.builder().build());
+            CreateEventFrequency.builder().build(),
+            planner);
     var eventParticipants =
         participantService.getEventParticipants(
             randomCourseEvent.getFirst().getId(),

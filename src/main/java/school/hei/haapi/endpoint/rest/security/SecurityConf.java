@@ -63,6 +63,17 @@ public class SecurityConf {
   private static final String COMPLAINTS_ATTACHMENTS_RAW_PATH = "/complaints/*/attachments/raw";
   private static final String STUDENTS_COMPLAINTS_PATH = "/students/*/complaints";
   private static final String COMPLAINT_ROUTINGS_PATH = "/complaint-routings";
+  private static final String TIMETABLE_TEMPLATE_PATH = "/timetable/template";
+  private static final String TIMETABLE_IMPORTS_PATH = "/timetable/imports";
+  private static final String TIMETABLE_IMPORT_BY_ID_PATH = "/timetable/imports/*";
+  private static final String TIMETABLE_IMPORT_FILE_PATH = "/timetable/imports/*/file";
+  private static final String TIMETABLE_IMPORT_PUBLICATION_PATH =
+      "/timetable/imports/*/publication";
+  private static final String TIMETABLE_VERSIONS_PATH = "/timetable/versions";
+  private static final String TIMETABLE_VERSION_BY_ID_PATH = "/timetable/versions/*";
+  private static final String TIMETABLE_VERSION_CHANGES_PATH = "/timetable/versions/*/changes";
+  private static final String TIMETABLE_ROLLBACK_PREVIEW_PATH = "/timetable/rollback_preview";
+  private static final String TIMETABLE_ROLLBACKS_PATH = "/timetable/rollbacks";
   private static final String COMPLAINTS_STRING_BEFORE_ID = "complaints";
   static final RequestMatcher PUBLIC_BADGE = new AntPathRequestMatcher("/badges/*", GET.name());
   private final CourseAssignmentService courseAssignmentService;
@@ -352,6 +363,17 @@ public class SecurityConf {
                     antMatcher(GET, "/events/*/participants"),
                     antMatcher(PUT, "/events/*/participants"),
                     antMatcher(GET, "/events/*/stats"),
+                    antMatcher(GET, TIMETABLE_TEMPLATE_PATH),
+                    antMatcher(GET, TIMETABLE_IMPORTS_PATH),
+                    antMatcher(POST, TIMETABLE_IMPORTS_PATH),
+                    antMatcher(GET, TIMETABLE_IMPORT_BY_ID_PATH),
+                    antMatcher(GET, TIMETABLE_IMPORT_FILE_PATH),
+                    antMatcher(POST, TIMETABLE_IMPORT_PUBLICATION_PATH),
+                    antMatcher(GET, TIMETABLE_VERSIONS_PATH),
+                    antMatcher(GET, TIMETABLE_VERSION_BY_ID_PATH),
+                    antMatcher(GET, TIMETABLE_VERSION_CHANGES_PATH),
+                    antMatcher(GET, TIMETABLE_ROLLBACK_PREVIEW_PATH),
+                    antMatcher(POST, TIMETABLE_ROLLBACKS_PATH),
                     antMatcher(GET, "/promotions"),
                     antMatcher(PUT, "/promotions"),
                     antMatcher(GET, "/promotions/*"),
@@ -1183,6 +1205,31 @@ public class SecurityConf {
                     .requestMatchers(GET, "/events/*/stats")
                     .hasAnyRole(
                         MANAGER.getRole(), TEACHER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    //
+                    // Timetable resources
+                    //
+                    .requestMatchers(GET, TIMETABLE_TEMPLATE_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_IMPORTS_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(POST, TIMETABLE_IMPORTS_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_IMPORT_FILE_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(POST, TIMETABLE_IMPORT_PUBLICATION_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_IMPORT_BY_ID_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_VERSIONS_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_VERSION_CHANGES_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_VERSION_BY_ID_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_ROLLBACK_PREVIEW_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(POST, TIMETABLE_ROLLBACKS_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
                     .requestMatchers(GET, "/promotions")
                     .hasAnyRole(
                         MANAGER.getRole(), TEACHER.getRole(), STUDENT.getRole(), ADMIN.getRole())
