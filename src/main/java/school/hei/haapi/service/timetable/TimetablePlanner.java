@@ -1,5 +1,7 @@
 package school.hei.haapi.service.timetable;
 
+import static java.util.Comparator.naturalOrder;
+import static java.util.stream.Collectors.toMap;
 import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.CREATE;
 import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.DELETE;
 import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.RESURRECT;
@@ -10,6 +12,7 @@ import static school.hei.haapi.endpoint.rest.model.TimetableIssueCode.PROMOTION_
 import static school.hei.haapi.endpoint.rest.model.TimetableIssueCode.STARTED_EVENT_KEPT;
 import static school.hei.haapi.endpoint.rest.model.TimetableSkipReason.STARTED;
 import static school.hei.haapi.endpoint.rest.model.TimetableSkipReason.STARTED_BEFORE_PUBLICATION;
+import static school.hei.haapi.endpoint.rest.model.TimetableSkipReason.TARGET_IN_PAST;
 import static school.hei.haapi.service.timetable.TimetableConflicts.MADAGASCAR;
 import static school.hei.haapi.service.timetable.TimetableConflicts.describe;
 
@@ -23,15 +26,20 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 import school.hei.haapi.model.Event;
 import school.hei.haapi.model.timetable.EventSnapshot;
 import school.hei.haapi.model.timetable.PlannedChange;
 import school.hei.haapi.model.timetable.TimetableIssue;
+import school.hei.haapi.model.timetable.TimetableVersionChange;
 import school.hei.haapi.repository.EventRepository;
+import school.hei.haapi.repository.timetable.TimetableVersionChangeRepository;
 import school.hei.haapi.service.timetable.TimetableDiff.SlotKey;
 
 /** Computes what a publication or a rollback would do at a given time, without writing. */
@@ -42,6 +50,7 @@ public class TimetablePlanner {
       DateTimeFormatter.ofPattern("EEEE dd/MM/yyyy", Locale.FRENCH);
 
   private final EventRepository eventRepository;
+  private final TimetableVersionChangeRepository changeRepository;
   private final TimetableDiff diff;
   private final TimetableConflicts conflicts;
 
@@ -134,6 +143,95 @@ public class TimetablePlanner {
                     + " réimporter un semestre en cours, retirez les semaines passées du fichier.")
                 .formatted(describe(slot))));
     return change.skipped(STARTED);
+  }
+
+  /**
+   * Restores every event touched after a version as it was right after that version, except what
+   * has started or would be restored in the past.
+   */
+  public TimetablePlan planRollback(int targetVersion, Instant now) {
+    var targets = new LinkedHashMap<String, EventSnapshot>();
+    changeRepository
+        .findAllAppliedAfterVersion(targetVersion)
+        .forEach(
+            change -> {
+              // Not putIfAbsent: a null target (the event did not exist yet) must be kept too.
+              if (!targets.containsKey(change.getEventId())) {
+                targets.put(change.getEventId(), firstStateOf(change));
+              }
+            });
+    var currents =
+        targets.isEmpty()
+            ? Map.<String, Event>of()
+            : eventRepository.findAllByIdIncludingDeleted(targets.keySet()).stream()
+                .collect(toMap(Event::getId, Function.identity()));
+
+    var rawChanges = new ArrayList<PlannedChange>();
+    targets.forEach(
+        (eventId, target) -> {
+          var event = currents.get(eventId);
+          var current = EventSnapshot.of(event);
+          if (target == null) {
+            if (!event.isDeleted()) {
+              rawChanges.add(PlannedChange.of(DELETE, eventId, current, null));
+            }
+          } else if (event.isDeleted()) {
+            rawChanges.add(PlannedChange.of(RESURRECT, eventId, current, target));
+          } else if (!current.hasSameContentAs(target)) {
+            rawChanges.add(PlannedChange.of(UPDATE, eventId, current, target));
+          }
+        });
+
+    var issues = new ArrayList<TimetableIssue>();
+    var changes =
+        rawChanges.stream().map(change -> filterRollbackChange(change, now, issues)).toList();
+    var touched =
+        rawChanges.stream()
+            .flatMap(change -> Stream.of(change.before(), change.after()))
+            .filter(Objects::nonNull)
+            .toList();
+    if (!touched.isEmpty()) {
+      Instant from = touched.stream().map(EventSnapshot::beginDatetime).min(naturalOrder()).get();
+      Instant to = touched.stream().map(EventSnapshot::endDatetime).max(naturalOrder()).get();
+      var restoredIds = new HashSet<String>();
+      changes.stream()
+          .filter(change -> change.isApplied() && change.after() != null)
+          .forEach(change -> restoredIds.add(change.eventId()));
+      var finalState =
+          applyOn(snapshotsById(eventRepository.findAllOverlapping(from, to)), changes);
+      conflicts.detect(finalState.values()).stream()
+          .map(
+              conflict ->
+                  TimetableConflicts.toIssue(
+                      conflict, event -> restoredIds.contains(event.eventId())))
+          .forEach(issues::add);
+    }
+    return new TimetablePlan(changes, List.copyOf(issues), TimetableDiff.fingerprint(rawChanges));
+  }
+
+  /** The state of the event right after the target version: before its first later change. */
+  private static EventSnapshot firstStateOf(TimetableVersionChange change) {
+    return change.getOperation() == CREATE ? null : change.getBefore();
+  }
+
+  private static PlannedChange filterRollbackChange(
+      PlannedChange change, Instant now, List<TimetableIssue> issues) {
+    var current = change.before();
+    if (change.operation() != RESURRECT && current.isStartedAt(now)) {
+      issues.add(
+          TimetableIssue.warning(
+              STARTED_EVENT_KEPT,
+              "%s a déjà commencé : il est conservé tel quel.".formatted(describe(current))));
+      return change.skipped(STARTED);
+    }
+    if (change.after() != null && change.after().isStartedAt(now)) {
+      issues.add(
+          TimetableIssue.warning(
+              STARTED_EVENT_KEPT,
+              "%s ne peut pas être restauré dans le passé.".formatted(describe(change.after()))));
+      return change.skipped(TARGET_IN_PAST);
+    }
+    return change;
   }
 
   private static Map<String, EventSnapshot> snapshotsById(List<Event> events) {

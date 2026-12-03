@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.verify;
 import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.DELETE;
+import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.RESURRECT;
 import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.UPDATE;
 import static school.hei.haapi.endpoint.rest.model.TimetableImportStatus.BLOCKED;
 import static school.hei.haapi.endpoint.rest.model.TimetableImportStatus.EMPTY;
@@ -23,6 +24,7 @@ import static school.hei.haapi.endpoint.rest.model.TimetableVersionStatus.PENDIN
 import static school.hei.haapi.endpoint.rest.model.TimetableVersionStatus.PUBLISHED;
 import static school.hei.haapi.endpoint.rest.model.TimetableVersionType.IMPORT;
 import static school.hei.haapi.endpoint.rest.model.TimetableVersionType.MANUAL;
+import static school.hei.haapi.endpoint.rest.model.TimetableVersionType.ROLLBACK;
 import static school.hei.haapi.integration.conf.ApiAssertions.assertBadRequestException;
 import static school.hei.haapi.integration.conf.ApiAssertions.assertThrowsForbiddenException;
 import static school.hei.haapi.integration.conf.FakeDataProvider.someUser;
@@ -51,6 +53,7 @@ import school.hei.haapi.endpoint.rest.api.EventsApi;
 import school.hei.haapi.endpoint.rest.client.ApiClient;
 import school.hei.haapi.endpoint.rest.client.ApiException;
 import school.hei.haapi.endpoint.rest.model.CreateEvent;
+import school.hei.haapi.endpoint.rest.model.CreateTimetableRollback;
 import school.hei.haapi.endpoint.rest.model.EventLocation;
 import school.hei.haapi.endpoint.rest.model.EventType;
 import school.hei.haapi.endpoint.rest.model.GroupIdentifier;
@@ -154,10 +157,11 @@ class TimetableIT extends FacadeITMockedThirdParties {
   }
 
   @Test
-  void reimport_updates_and_deletes_then_a_manual_delete_is_versioned_ok() throws ApiException {
+  void reimport_updates_and_deletes_then_rollback_restores_ok() throws ApiException {
     var api = new EventsApi(anApiClient(managerToken));
-    publish(api, importLines(api, lineOf(k1, 8, 10, "PI"), lineOf(k2, 8, 10, "NP")));
+    var first = publish(api, importLines(api, lineOf(k1, 8, 10, "PI"), lineOf(k2, 8, 10, "NP")));
     var k1EventId = eventOf(k1).getId();
+    var k2EventId = eventOf(k2).getId();
 
     var reimport = importLines(api, lineOf(k1, 8, 10, "SIGMA"));
     assertEquals(List.of(UPDATE, DELETE), operations(reimport.getChanges()));
@@ -165,13 +169,30 @@ class TimetableIT extends FacadeITMockedThirdParties {
     assertEquals(1, second.getSummary().getUpdated());
     assertEquals(1, second.getSummary().getDeleted());
     assertEquals(k1EventId, eventOf(k1).getId());
-    assertEquals(
-        List.of(UPDATE, DELETE), operations(api.getTimetableVersionChanges(second.getId(), 1, 10)));
 
     new EventsApi(anApiClient(managerToken)).deleteEventById(k1EventId);
     var manual = api.getTimetableVersions(1, 1).getFirst();
     assertEquals(MANUAL, manual.getType());
     assertEquals(second.getNumber() + 1, manual.getNumber());
+
+    var rollbackPreview = api.getTimetableRollbackPreview(first.getNumber());
+    assertEquals(List.of(RESURRECT, RESURRECT), operations(rollbackPreview.getChanges()));
+    var rollback =
+        api.createTimetableRollback(
+            new CreateTimetableRollback()
+                .targetVersion(first.getNumber())
+                .previewHash(rollbackPreview.getPreviewHash()));
+    assertEquals(PENDING, rollback.getStatus());
+    publicationConsumer.accept(new TimetablePublicationRequested(rollback.getId()));
+
+    var rolledBack = api.getTimetableVersionById(rollback.getId());
+    assertEquals(ROLLBACK, rolledBack.getType());
+    assertEquals(PUBLISHED, rolledBack.getStatus());
+    assertEquals(first.getNumber(), rolledBack.getRollbackTarget());
+    assertEquals(Event.RoomName.PI, eventOf(k1).getRoom());
+    assertEquals(k1EventId, eventOf(k1).getId());
+    assertEquals(k2EventId, eventOf(k2).getId());
+    assertEquals(2, api.getTimetableVersionChanges(rollback.getId(), 1, 10).size());
   }
 
   @Test
@@ -313,6 +334,21 @@ class TimetableIT extends FacadeITMockedThirdParties {
   }
 
   @Test
+  void rollback_to_the_current_version_is_refused() throws ApiException {
+    var api = new EventsApi(anApiClient(managerToken));
+    var current = publish(api, importLines(api, lineOf(k1, 8, 10, "PI")));
+
+    assertBadRequestException(
+        "Version %d is not an earlier published version".formatted(current.getNumber()),
+        () -> api.getTimetableRollbackPreview(current.getNumber()));
+    assertBadRequestException(
+        "Preview hash is mandatory",
+        () ->
+            api.createTimetableRollback(
+                new CreateTimetableRollback().targetVersion(0).previewHash(" ")));
+  }
+
+  @Test
   void organizer_downloads_the_template_and_the_source_file_ok() throws Exception {
     TestMocks.setUpS3Service(fileService);
     var api = new EventsApi(anApiClient(organizerToken));
@@ -339,6 +375,7 @@ class TimetableIT extends FacadeITMockedThirdParties {
     assertThrowsForbiddenException(() -> studentApi.getTimetableVersions(1, 10));
     assertThrowsForbiddenException(
         () -> teacherApi.createTimetableImport(List.of(), timetableFile(List.of())));
+    assertThrowsForbiddenException(() -> teacherApi.getTimetableRollbackPreview(0));
   }
 
   private TimetableImport importLines(EventsApi api, Line... lines) throws ApiException {

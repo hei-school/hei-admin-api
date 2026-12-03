@@ -9,12 +9,14 @@ import school.hei.haapi.endpoint.rest.model.TimetableChangeSummary;
 import school.hei.haapi.endpoint.rest.model.TimetableImport;
 import school.hei.haapi.endpoint.rest.model.TimetableImportFile;
 import school.hei.haapi.endpoint.rest.model.TimetableIssue;
+import school.hei.haapi.endpoint.rest.model.TimetableRollbackPreview;
 import school.hei.haapi.endpoint.rest.model.TimetableScope;
 import school.hei.haapi.endpoint.rest.model.TimetableSlot;
 import school.hei.haapi.endpoint.rest.model.TimetableVersion;
 import school.hei.haapi.model.timetable.EventSnapshot;
 import school.hei.haapi.model.timetable.PlannedChange;
 import school.hei.haapi.service.timetable.ChangeSummary;
+import school.hei.haapi.service.timetable.TimetablePlan;
 
 @Component
 @AllArgsConstructor
@@ -63,6 +65,16 @@ public class TimetableMapper {
         .author(userMapper.toIdentifier(domain.getAuthor()))
         .summary(toRest(summary))
         .issues(toRestIssues(domain.getIssues()));
+  }
+
+  public TimetableRollbackPreview toRest(int targetVersion, TimetablePlan plan) {
+    return new TimetableRollbackPreview()
+        .targetVersion(targetVersion)
+        .status(plan.status())
+        .previewHash(plan.fingerprint())
+        .summary(toRest(ChangeSummary.of(plan.changes())))
+        .issues(toRestIssues(plan.issues()))
+        .changes(toRestChanges(plan.changes()));
   }
 
   public List<TimetableChange> toRestChanges(List<PlannedChange> changes) {

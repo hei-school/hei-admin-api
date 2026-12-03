@@ -8,15 +8,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import school.hei.haapi.endpoint.rest.mapper.TimetableMapper;
+import school.hei.haapi.endpoint.rest.model.CreateTimetableRollback;
 import school.hei.haapi.endpoint.rest.model.TimetableChange;
 import school.hei.haapi.endpoint.rest.model.TimetableImport;
 import school.hei.haapi.endpoint.rest.model.TimetableImportFile;
+import school.hei.haapi.endpoint.rest.model.TimetableRollbackPreview;
 import school.hei.haapi.endpoint.rest.model.TimetableVersion;
 import school.hei.haapi.endpoint.rest.security.AuthProvider;
 import school.hei.haapi.endpoint.rest.validator.TimetableValidator;
@@ -113,5 +116,23 @@ public class TimetableController {
             .stream()
             .map(TimetableVersionChange::toPlannedChange)
             .toList());
+  }
+
+  @GetMapping("/timetable/rollback_preview")
+  public TimetableRollbackPreview getTimetableRollbackPreview(
+      @RequestParam(name = "target_version") Integer targetVersion) {
+    return mapper.toRest(targetVersion, publicationService.previewRollback(targetVersion));
+  }
+
+  @PostMapping("/timetable/rollbacks")
+  @ResponseStatus(ACCEPTED)
+  public TimetableVersion createTimetableRollback(@RequestBody CreateTimetableRollback rollback) {
+    validator.validateRollback(rollback);
+    var version =
+        publicationService.requestRollback(
+            rollback.getTargetVersion(),
+            rollback.getPreviewHash(),
+            AuthProvider.getPrincipal().getUser());
+    return mapper.toRest(version, versionService.getSummary(version.getId()));
   }
 }

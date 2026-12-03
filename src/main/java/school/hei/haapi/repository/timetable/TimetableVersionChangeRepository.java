@@ -29,4 +29,13 @@ public interface TimetableVersionChangeRepository
 
     long getTotal();
   }
+
+  /** Applied changes published after a version, oldest first. */
+  @Query(
+      """
+      SELECT c FROM TimetableVersionChange c
+      WHERE c.applied = true AND c.version.number > :versionNumber
+      ORDER BY c.version.number ASC, c.position ASC
+      """)
+  List<TimetableVersionChange> findAllAppliedAfterVersion(int versionNumber);
 }

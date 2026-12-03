@@ -24,8 +24,9 @@ import school.hei.haapi.model.timetable.TimetableVersion;
 import school.hei.haapi.repository.timetable.TimetableImportRepository;
 
 /**
- * Publications: requested synchronously, then written asynchronously by {@link #publish(String)},
- * which recomputes the plan and gives up when the calendar changed since the preview.
+ * Publications and rollbacks: both are requested synchronously, then written asynchronously by
+ * {@link #publish(String)}, which recomputes the plan and gives up when the calendar changed since
+ * the preview.
  */
 @Slf4j
 @Service
@@ -62,11 +63,54 @@ public class TimetablePublicationService {
             .build());
   }
 
+  @Transactional(readOnly = true)
+  public TimetablePlan previewRollback(int targetVersion) {
+    checkRollbackTarget(targetVersion);
+    return planner.planRollback(targetVersion, clock.instant());
+  }
+
+  @Transactional
+  public TimetableVersion requestRollback(int targetVersion, String previewHash, User author) {
+    lock.acquire();
+    var now = clock.instant();
+    checkRollbackTarget(targetVersion);
+    var plan = planner.planRollback(targetVersion, now);
+    if (!plan.fingerprint().equals(previewHash)) {
+      throw new BadRequestException(
+          "The timetable changed since the rollback preview: preview it again");
+    }
+    switch (plan.status()) {
+      case BLOCKED -> throw new BadRequestException("The rollback is blocked by overlaps");
+      case EMPTY ->
+          throw new BadRequestException(
+              "Nothing to roll back to version %d".formatted(targetVersion));
+      case READY -> versionService.ensureNoPendingVersion(now);
+    }
+    return requestWriting(
+        TimetableVersion.builder()
+            .type(ROLLBACK)
+            .rollbackTarget(targetVersion)
+            .diffHash(plan.fingerprint())
+            .previewedAt(now)
+            .author(author)
+            .build());
+  }
+
   private TimetableVersion requestWriting(TimetableVersion version) {
     var pending = versionService.savePending(version);
     eventProducer.accept(
         List.of(TimetablePublicationRequested.builder().versionId(pending.getId()).build()));
     return pending;
+  }
+
+  private void checkRollbackTarget(int targetVersion) {
+    if (targetVersion < 0) {
+      throw new BadRequestException("Target version must be positive or zero");
+    }
+    if (targetVersion >= versionService.getLastNumber()) {
+      throw new BadRequestException(
+          "Version %d is not an earlier published version".formatted(targetVersion));
+    }
   }
 
   /** Writes a pending version into the calendar. Idempotent: SQS may deliver twice. */
@@ -82,10 +126,10 @@ public class TimetablePublicationService {
     var plan =
         switch (version.getType()) {
           case IMPORT -> planImport(version.getTimetableImport(), now);
-          case ROLLBACK, MANUAL, CORRECTION ->
+          case ROLLBACK -> planner.planRollback(version.getRollbackTarget(), now);
+          case MANUAL, CORRECTION ->
               throw new IllegalStateException(
-                  "Only an import version can be published, version #%s is %s"
-                      .formatted(versionId, version.getType()));
+                  "Manual timetable version #%s is never pending".formatted(versionId));
         };
     if (!plan.fingerprint().equals(version.getDiffHash())) {
       versionService.fail(
