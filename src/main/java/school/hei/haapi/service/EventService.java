@@ -1,7 +1,9 @@
 package school.hei.haapi.service;
 
 import static org.springframework.data.domain.Sort.Direction.DESC;
+import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.DELETE;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -15,16 +17,23 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import school.hei.haapi.endpoint.rest.model.EventStats;
 import school.hei.haapi.endpoint.rest.model.EventType;
 import school.hei.haapi.http.model.CreateEventFrequency;
 import school.hei.haapi.model.BoundedPageSize;
 import school.hei.haapi.model.Event;
 import school.hei.haapi.model.PageFromOne;
+import school.hei.haapi.model.User;
 import school.hei.haapi.model.exception.BadRequestException;
 import school.hei.haapi.model.exception.NotFoundException;
+import school.hei.haapi.model.timetable.EventSnapshot;
+import school.hei.haapi.model.timetable.PlannedChange;
 import school.hei.haapi.repository.EventRepository;
 import school.hei.haapi.repository.dao.EventDao;
+import school.hei.haapi.service.timetable.TimetableConflicts;
+import school.hei.haapi.service.timetable.TimetableLock;
+import school.hei.haapi.service.timetable.TimetableManualChangeService;
 import school.hei.haapi.service.utils.DateProducerFrom;
 import school.hei.haapi.service.utils.DatetimeProducer;
 
@@ -36,18 +45,47 @@ public class EventService {
   private final EventParticipantService eventParticipantService;
   private final DateProducerFrom dateProducerFrom;
   private final DatetimeProducer datetimeProducer;
+  private final TimetableLock timetableLock;
+  private final TimetableManualChangeService manualChangeService;
+  private final Clock clock;
 
+  /**
+   * Refuses an edit that creates an overlap, and records the edits of the timetable in its history.
+   */
+  @Transactional
   public List<Event> createOrUpdateEvent(
-      List<Event> eventToCrupdate, CreateEventFrequency eventFrequencyToCreate) {
+      List<Event> eventToCrupdate, CreateEventFrequency eventFrequencyToCreate, User author) {
+    timetableLock.acquire();
+    var now = clock.instant();
     List<Event> eventsWithFrequencies =
         generateEventFromFrequency(eventToCrupdate, eventFrequencyToCreate);
-    List<Event> eventsCreated = eventRepository.saveAll(eventsWithFrequencies);
+    var existingIds =
+        eventsWithFrequencies.stream().map(Event::getId).filter(Objects::nonNull).toList();
+    var before = eventRepository.findAllById(existingIds).stream().map(EventSnapshot::of).toList();
+    var edited = new ArrayList<EventSnapshot>();
+    for (int index = 0; index < eventsWithFrequencies.size(); index++) {
+      var event = eventsWithFrequencies.get(index);
+      if (event.getBeginDatetime() != null && event.getEndDatetime() != null) {
+        var snapshot = EventSnapshot.of(event);
+        edited.add(
+            event.getId() == null
+                ? snapshot.withEventId(TimetableConflicts.provisionalId(index))
+                : snapshot);
+      }
+    }
+    manualChangeService.checkNoNewOverlap(edited);
 
+    List<Event> eventsCreated = eventRepository.saveAll(eventsWithFrequencies);
     for (Event event : eventsCreated) {
       event
           .getGroups()
           .forEach(group -> eventParticipantService.createEventParticipantsForAGroup(group, event));
     }
+    manualChangeService.recordInHistory(
+        TimetableManualChangeService.changesBetween(
+            before, eventsCreated.stream().map(EventSnapshot::of).toList()),
+        author,
+        now);
     return eventsCreated;
   }
 
@@ -176,14 +214,19 @@ public class EventService {
     return Optional.empty();
   }
 
-  public Event deleteEvent(String eventId) {
+  @Transactional
+  public Event deleteEvent(String eventId, User author) {
+    timetableLock.acquire();
     Event deleted = findEventById(eventId);
 
     if (deleted.isDeleted()) {
       throw new NotFoundException("Event with id #" + eventId + " not found");
     }
 
+    var before = EventSnapshot.of(deleted);
     eventRepository.deleteById(eventId);
+    manualChangeService.recordInHistory(
+        List.of(PlannedChange.of(DELETE, eventId, before, null)), author, clock.instant());
     return deleted;
   }
 }

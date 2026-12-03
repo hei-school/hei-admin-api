@@ -1,8 +1,10 @@
 package school.hei.haapi.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 import school.hei.haapi.endpoint.rest.model.AttendanceStatus;
@@ -22,6 +24,23 @@ public interface EventRepository extends JpaRepository<Event, String> {
   /** Events whose time span crosses [from, to). */
   @Query("SELECT e FROM Event e WHERE e.beginDatetime < :to AND e.endDatetime > :from")
   List<Event> findAllOverlapping(Instant from, Instant to);
+
+  /** Includes soft deleted events, which the timetable history may restore. */
+  @Query(nativeQuery = true, value = "SELECT * FROM \"event\" WHERE id IN (:ids)")
+  List<Event> findAllByIdIncludingDeleted(Collection<String> ids);
+
+  /** Soft deletes the event only if it has not begun yet. Returns the number of deleted rows. */
+  @Modifying
+  @Query(
+      nativeQuery = true,
+      value =
+          "UPDATE \"event\" SET is_deleted = true WHERE id = :id AND is_deleted = false AND"
+              + " begin_datetime > :now")
+  int softDeleteIfNotStarted(String id, Instant now);
+
+  @Modifying
+  @Query(nativeQuery = true, value = "UPDATE \"event\" SET is_deleted = false WHERE id = :id")
+  int restoreDeleted(String id);
 
   /**
    * @param titlePattern optional title pattern (supports SQL ILIKE syntax, e.g., "%title%")

@@ -11,6 +11,7 @@ import school.hei.haapi.endpoint.rest.model.TimetableImportFile;
 import school.hei.haapi.endpoint.rest.model.TimetableIssue;
 import school.hei.haapi.endpoint.rest.model.TimetableScope;
 import school.hei.haapi.endpoint.rest.model.TimetableSlot;
+import school.hei.haapi.endpoint.rest.model.TimetableVersion;
 import school.hei.haapi.model.timetable.EventSnapshot;
 import school.hei.haapi.model.timetable.PlannedChange;
 import school.hei.haapi.service.timetable.ChangeSummary;
@@ -43,6 +44,25 @@ public class TimetableMapper {
   public TimetableImportFile toRestFile(
       school.hei.haapi.model.timetable.TimetableImport domain, String url) {
     return new TimetableImportFile().fileName(domain.getFileName()).url(url);
+  }
+
+  public TimetableVersion toRest(
+      school.hei.haapi.model.timetable.TimetableVersion domain, ChangeSummary summary) {
+    var timetableImport = domain.getTimetableImport();
+    return new TimetableVersion()
+        .id(domain.getId())
+        .number(domain.getNumber())
+        .type(domain.getType())
+        .status(domain.getStatus())
+        .importId(timetableImport == null ? null : timetableImport.getId())
+        .rollbackTarget(domain.getRollbackTarget())
+        .periodStart(domain.getPeriodStart())
+        .periodEnd(domain.getPeriodEnd())
+        .createdAt(domain.getCreatedAt())
+        .publishedAt(domain.getPublishedAt())
+        .author(userMapper.toIdentifier(domain.getAuthor()))
+        .summary(toRest(summary))
+        .issues(toRestIssues(domain.getIssues()));
   }
 
   public List<TimetableChange> toRestChanges(List<PlannedChange> changes) {

@@ -1,10 +1,12 @@
 package school.hei.haapi.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 import school.hei.haapi.model.EventParticipant;
@@ -13,6 +15,10 @@ import school.hei.haapi.model.dto.EventStatsDto;
 @Repository
 public interface EventParticipantRepository extends JpaRepository<EventParticipant, String> {
   boolean existsByEventIdAndParticipantId(String eventId, String participantId);
+
+  @Modifying
+  @Query("DELETE FROM EventParticipant p WHERE p.event.id = :eventId AND p.group.id IN :groupIds")
+  void deleteAllByEventIdAndGroupIdIn(String eventId, Collection<String> groupIds);
 
   Optional<List<EventParticipant>> findAllByEventId(String eventId, Pageable pageable);
 

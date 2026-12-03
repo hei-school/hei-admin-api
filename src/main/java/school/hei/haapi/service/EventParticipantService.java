@@ -9,6 +9,7 @@ import static school.hei.haapi.model.User.Status.SUSPENDED;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -77,6 +78,31 @@ public class EventParticipantService {
           }
         });
     eventParticipantRepository.saveAll(eventParticipants);
+  }
+
+  /**
+   * Adds the members of a group to an event that has no participant yet, without looking them up
+   * one by one: a timetable publication creates hundreds of events at once.
+   */
+  public void createEventParticipantsForANewEvent(Event event, Group group, List<User> members) {
+    eventParticipantRepository.saveAll(
+        members.stream()
+            .filter(member -> List.of(ENABLED, SUSPENDED).contains(member.getStatus()))
+            .map(
+                member ->
+                    EventParticipant.builder()
+                        .participant(member)
+                        .group(group)
+                        .event(event)
+                        .status(SUSPENDED.equals(member.getStatus()) ? MISSING : UNCHECKED)
+                        .build())
+            .toList());
+  }
+
+  public void removeEventParticipantsOfGroups(String eventId, Collection<String> groupIds) {
+    if (!groupIds.isEmpty()) {
+      eventParticipantRepository.deleteAllByEventIdAndGroupIdIn(eventId, groupIds);
+    }
   }
 
   public EventParticipantStats getStudentEventStats(String studentId, Instant from, Instant to) {

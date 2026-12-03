@@ -518,9 +518,18 @@ public class EventIT extends FacadeITMockedThirdParties {
             .getFirst();
     createdEventIds.add(createdOnline.getId());
 
+    // Right after the online one: a group cannot attend two overlapping events.
     var createdOffline =
         api.crupdateEvents(
-                List.of(aCreatableEvent(INTEGRATION).isOnline(false)), null, null, null, null)
+                List.of(
+                    aCreatableEvent(INTEGRATION)
+                        .beginDatetime(Instant.parse("2026-07-08T10:00:00.00Z"))
+                        .endDatetime(Instant.parse("2026-07-08T12:00:00.00Z"))
+                        .isOnline(false)),
+                null,
+                null,
+                null,
+                null)
             .getFirst();
     createdEventIds.add(createdOffline.getId());
 

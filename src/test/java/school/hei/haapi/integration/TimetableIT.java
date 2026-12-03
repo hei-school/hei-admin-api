@@ -3,13 +3,27 @@ package school.hei.haapi.integration;
 import static java.util.UUID.randomUUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.verify;
+import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.DELETE;
+import static school.hei.haapi.endpoint.rest.model.TimetableChangeOperation.UPDATE;
 import static school.hei.haapi.endpoint.rest.model.TimetableImportStatus.BLOCKED;
+import static school.hei.haapi.endpoint.rest.model.TimetableImportStatus.EMPTY;
 import static school.hei.haapi.endpoint.rest.model.TimetableImportStatus.INVALID;
 import static school.hei.haapi.endpoint.rest.model.TimetableImportStatus.READY;
+import static school.hei.haapi.endpoint.rest.model.TimetableIssueCode.CALENDAR_CHANGED;
 import static school.hei.haapi.endpoint.rest.model.TimetableIssueCode.DUPLICATE_SLOT;
 import static school.hei.haapi.endpoint.rest.model.TimetableIssueCode.PAST_SLOT_NOT_IN_CALENDAR;
 import static school.hei.haapi.endpoint.rest.model.TimetableIssueCode.ROOM_OVERLAP;
+import static school.hei.haapi.endpoint.rest.model.TimetableVersionStatus.FAILED;
+import static school.hei.haapi.endpoint.rest.model.TimetableVersionStatus.PENDING;
+import static school.hei.haapi.endpoint.rest.model.TimetableVersionStatus.PUBLISHED;
+import static school.hei.haapi.endpoint.rest.model.TimetableVersionType.IMPORT;
+import static school.hei.haapi.endpoint.rest.model.TimetableVersionType.MANUAL;
+import static school.hei.haapi.integration.conf.ApiAssertions.assertBadRequestException;
 import static school.hei.haapi.integration.conf.ApiAssertions.assertThrowsForbiddenException;
 import static school.hei.haapi.integration.conf.FakeDataProvider.someUser;
 import static school.hei.haapi.integration.conf.TestAuth.tokenFor;
@@ -24,15 +38,28 @@ import java.net.URI;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import school.hei.haapi.endpoint.event.EventProducer;
+import school.hei.haapi.endpoint.event.model.TimetablePublicationRequested;
 import school.hei.haapi.endpoint.rest.api.EventsApi;
 import school.hei.haapi.endpoint.rest.client.ApiClient;
 import school.hei.haapi.endpoint.rest.client.ApiException;
+import school.hei.haapi.endpoint.rest.model.CreateEvent;
+import school.hei.haapi.endpoint.rest.model.EventLocation;
+import school.hei.haapi.endpoint.rest.model.EventType;
+import school.hei.haapi.endpoint.rest.model.GroupIdentifier;
+import school.hei.haapi.endpoint.rest.model.PlaceEnum;
+import school.hei.haapi.endpoint.rest.model.RoomEnum;
+import school.hei.haapi.endpoint.rest.model.TimetableChange;
+import school.hei.haapi.endpoint.rest.model.TimetableChangeOperation;
 import school.hei.haapi.endpoint.rest.model.TimetableImport;
+import school.hei.haapi.endpoint.rest.model.TimetableVersion;
 import school.hei.haapi.integration.conf.FacadeITMockedThirdParties;
 import school.hei.haapi.integration.conf.TestFiles;
 import school.hei.haapi.integration.conf.TestMocks;
@@ -49,6 +76,7 @@ import school.hei.haapi.repository.EventRepository;
 import school.hei.haapi.repository.GroupRepository;
 import school.hei.haapi.repository.PromotionRepository;
 import school.hei.haapi.repository.UserRepository;
+import school.hei.haapi.service.event.TimetablePublicationRequestedService;
 
 class TimetableIT extends FacadeITMockedThirdParties {
   /** Each test works on its own week, far enough to never be in the past. */
@@ -59,7 +87,10 @@ class TimetableIT extends FacadeITMockedThirdParties {
   @Autowired private GroupRepository groupRepository;
   @Autowired private CourseRepository courseRepository;
   @Autowired private EventRepository eventRepository;
+  @Autowired private TimetablePublicationRequestedService publicationConsumer;
+  @MockBean private EventProducer<TimetablePublicationRequested> publicationProducerMock;
 
+  private User manager;
   private String managerToken;
   private String organizerToken;
   private User planner;
@@ -72,8 +103,8 @@ class TimetableIT extends FacadeITMockedThirdParties {
 
   @BeforeEach
   void setUp() {
-    managerToken =
-        tokenFor(casdoorAuthServiceMock, userRepository.save(someUser("manager", MANAGER)));
+    manager = userRepository.save(someUser("manager", MANAGER));
+    managerToken = tokenFor(casdoorAuthServiceMock, manager);
     organizerToken =
         tokenFor(casdoorAuthServiceMock, userRepository.save(someUser("orga", ORGANIZER)));
     planner = userRepository.save(someUser("planner", TEACHER));
@@ -95,7 +126,7 @@ class TimetableIT extends FacadeITMockedThirdParties {
   }
 
   @Test
-  void manager_imports_a_preview_without_writing_the_calendar_ok() throws ApiException {
+  void manager_imports_then_publishes_ok() throws ApiException {
     var api = new EventsApi(anApiClient(managerToken));
 
     var preview =
@@ -107,8 +138,40 @@ class TimetableIT extends FacadeITMockedThirdParties {
     assertEquals(2, preview.getSummary().getCreated());
     assertEquals(monday, preview.getPeriodStart());
     assertEquals(monday, preview.getPeriodEnd());
-    assertEquals(READY, api.getTimetableImportById(preview.getId()).getStatus());
-    assertTrue(eventsOfTheWeek().isEmpty());
+
+    var published = publish(api, preview);
+
+    assertEquals(PUBLISHED, published.getStatus());
+    assertEquals(IMPORT, published.getType());
+    assertNotNull(published.getNumber());
+    assertEquals(2, published.getSummary().getCreated());
+    assertEquals(
+        List.of(
+            "[%s] PI %s".formatted(k1.getRef(), course.getCode()),
+            "[%s] NP %s".formatted(k2.getRef(), course.getCode())),
+        eventsOfTheWeek().stream().map(Event::getTitle).sorted().toList());
+    assertEquals("PUBLISHED", api.getTimetableImportById(preview.getId()).getStatus().getValue());
+  }
+
+  @Test
+  void reimport_updates_and_deletes_then_a_manual_delete_is_versioned_ok() throws ApiException {
+    var api = new EventsApi(anApiClient(managerToken));
+    publish(api, importLines(api, lineOf(k1, 8, 10, "PI"), lineOf(k2, 8, 10, "NP")));
+    var k1EventId = eventOf(k1).getId();
+
+    var reimport = importLines(api, lineOf(k1, 8, 10, "SIGMA"));
+    assertEquals(List.of(UPDATE, DELETE), operations(reimport.getChanges()));
+    var second = publish(api, reimport);
+    assertEquals(1, second.getSummary().getUpdated());
+    assertEquals(1, second.getSummary().getDeleted());
+    assertEquals(k1EventId, eventOf(k1).getId());
+    assertEquals(
+        List.of(UPDATE, DELETE), operations(api.getTimetableVersionChanges(second.getId(), 1, 10)));
+
+    new EventsApi(anApiClient(managerToken)).deleteEventById(k1EventId);
+    var manual = api.getTimetableVersions(1, 1).getFirst();
+    assertEquals(MANUAL, manual.getType());
+    assertEquals(second.getNumber() + 1, manual.getNumber());
   }
 
   @Test
@@ -156,6 +219,10 @@ class TimetableIT extends FacadeITMockedThirdParties {
 
     assertEquals(BLOCKED, blocked.getStatus());
     assertEquals(PAST_SLOT_NOT_IN_CALENDAR, blocked.getIssues().getFirst().getCode());
+    assertBadRequestException(
+        "Only a READY timetable import can be published, import #%s is BLOCKED"
+            .formatted(blocked.getId()),
+        () -> api.publishTimetableImport(blocked.getId()));
   }
 
   @Test
@@ -168,6 +235,81 @@ class TimetableIT extends FacadeITMockedThirdParties {
     assertEquals(BLOCKED, blocked.getStatus());
     assertEquals(ROOM_OVERLAP, blocked.getIssues().getFirst().getCode());
     assertEquals(READY, shared.getStatus());
+  }
+
+  @Test
+  void publication_fails_when_the_calendar_changed_since_the_preview() throws ApiException {
+    var api = new EventsApi(anApiClient(managerToken));
+    var preview = importLines(api, lineOf(k1, 8, 10, "PI"));
+    eventRepository.save(
+        Event.builder()
+            .type(EventType.COURSE)
+            .title("Ajouté à la main")
+            .room(Event.RoomName.NP)
+            .beginDatetime(at(14))
+            .endDatetime(at(16))
+            .groups(new ArrayList<>(List.of(k1)))
+            .planner(planner)
+            .build());
+
+    var pending = api.publishTimetableImport(preview.getId());
+    publicationConsumer.accept(new TimetablePublicationRequested(pending.getId()));
+
+    var failed = api.getTimetableVersionById(pending.getId());
+    assertEquals(FAILED, failed.getStatus());
+    assertEquals(CALENDAR_CHANGED, failed.getIssues().getFirst().getCode());
+    assertEquals(READY, api.getTimetableImportById(preview.getId()).getStatus());
+  }
+
+  @Test
+  void a_second_publication_waits_for_the_pending_one() throws ApiException {
+    var api = new EventsApi(anApiClient(managerToken));
+    var first = importLines(api, lineOf(k1, 8, 10, "PI"));
+    var second = importLines(api, lineOf(k2, 8, 10, "NP"));
+    var pending = api.publishTimetableImport(first.getId());
+    verify(publicationProducerMock).accept(anyList());
+
+    var error = assertThrows(ApiException.class, () -> api.publishTimetableImport(second.getId()));
+    assertTrue(error.getResponseBody().contains("is still being published"));
+
+    publicationConsumer.accept(new TimetablePublicationRequested(pending.getId()));
+    publicationConsumer.accept(new TimetablePublicationRequested(pending.getId()));
+    assertEquals(PUBLISHED, api.getTimetableVersionById(pending.getId()).getStatus());
+  }
+
+  @Test
+  void identical_reimport_has_nothing_to_publish() throws ApiException {
+    var api = new EventsApi(anApiClient(organizerToken));
+    publish(api, importLines(api, lineOf(k1, 8, 10, "PI")));
+
+    var again = importLines(api, lineOf(k1, 8, 10, "PI"));
+
+    assertEquals(EMPTY, again.getStatus());
+    assertTrue(again.getChanges().isEmpty());
+  }
+
+  @Test
+  void manual_event_overlapping_the_timetable_is_refused() throws ApiException {
+    var api = new EventsApi(anApiClient(managerToken));
+    publish(api, importLines(api, lineOf(k1, 8, 10, "PI")));
+    var overlapping =
+        new CreateEvent()
+            .beginDatetime(at(9))
+            .endDatetime(at(11))
+            .eventType(EventType.COURSE)
+            .title("Rattrapage")
+            .plannerId(planner.getId())
+            .location(new EventLocation().room(RoomEnum.NP).place(PlaceEnum.IVANDRY))
+            .groups(List.of(new GroupIdentifier().id(k1.getId())));
+
+    var error =
+        assertThrows(
+            ApiException.class,
+            () ->
+                new EventsApi(anApiClient(managerToken))
+                    .crupdateEvents(List.of(overlapping), null, null, null, null));
+
+    assertTrue(error.getResponseBody().contains("they share a group"));
   }
 
   @Test
@@ -194,13 +336,20 @@ class TimetableIT extends FacadeITMockedThirdParties {
     var studentApi = new EventsApi(anApiClient(tokenFor(casdoorAuthServiceMock, student)));
     var teacherApi = new EventsApi(anApiClient(tokenFor(casdoorAuthServiceMock, planner)));
 
-    assertThrowsForbiddenException(() -> studentApi.getTimetableImports(1, 10));
+    assertThrowsForbiddenException(() -> studentApi.getTimetableVersions(1, 10));
     assertThrowsForbiddenException(
         () -> teacherApi.createTimetableImport(List.of(), timetableFile(List.of())));
   }
 
   private TimetableImport importLines(EventsApi api, Line... lines) throws ApiException {
     return api.createTimetableImport(List.of(promotionK.getId()), timetableFile(List.of(lines)));
+  }
+
+  private TimetableVersion publish(EventsApi api, TimetableImport preview) throws ApiException {
+    var pending = api.publishTimetableImport(preview.getId());
+    assertEquals(PENDING, pending.getStatus());
+    publicationConsumer.accept(new TimetablePublicationRequested(pending.getId()));
+    return api.getTimetableVersionById(pending.getId());
   }
 
   private Line lineOf(Group group, int beginHour, int endHour, String room) {
@@ -232,6 +381,17 @@ class TimetableIT extends FacadeITMockedThirdParties {
                             group.getPromotion() != null
                                 && group.getPromotion().getId().equals(promotionK.getId())))
         .toList();
+  }
+
+  private Event eventOf(Group group) {
+    return eventsOfTheWeek().stream()
+        .filter(event -> event.getGroups().stream().anyMatch(g -> g.getId().equals(group.getId())))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  private static List<TimetableChangeOperation> operations(List<TimetableChange> changes) {
+    return changes.stream().map(TimetableChange::getOperation).toList();
   }
 
   private Promotion savePromotion(String name) {

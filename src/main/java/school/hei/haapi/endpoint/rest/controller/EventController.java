@@ -23,6 +23,7 @@ import school.hei.haapi.endpoint.rest.model.EventStats;
 import school.hei.haapi.endpoint.rest.model.EventType;
 import school.hei.haapi.endpoint.rest.model.FrequencyScopeDay;
 import school.hei.haapi.endpoint.rest.model.UpdateEventParticipant;
+import school.hei.haapi.endpoint.rest.security.AuthProvider;
 import school.hei.haapi.endpoint.rest.validator.CreateEventFrequencyValidator;
 import school.hei.haapi.http.model.CreateEventFrequency;
 import school.hei.haapi.model.BoundedPageSize;
@@ -62,7 +63,10 @@ public class EventController {
             .build();
     eventFrequencyValidator.accept(evenFrequency);
     return eventService
-        .createOrUpdateEvent(eventsToSave.stream().map(mapper::toDomain).toList(), evenFrequency)
+        .createOrUpdateEvent(
+            eventsToSave.stream().map(mapper::toDomain).toList(),
+            evenFrequency,
+            AuthProvider.getPrincipal().getUser())
         .stream()
         .map(mapper::toRest)
         .toList();
@@ -144,7 +148,7 @@ public class EventController {
 
   @DeleteMapping("/events/{id}")
   public Event deleteEventById(@PathVariable(name = "id") String id) {
-    return mapper.toRest(eventService.deleteEvent(id));
+    return mapper.toRest(eventService.deleteEvent(id, AuthProvider.getPrincipal().getUser()));
   }
 
   @GetMapping(value = "/event_participants")
