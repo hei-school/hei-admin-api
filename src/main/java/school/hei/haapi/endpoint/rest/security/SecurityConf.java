@@ -72,6 +72,8 @@ public class SecurityConf {
   private static final String TIMETABLE_VERSIONS_PATH = "/timetable/versions";
   private static final String TIMETABLE_VERSION_BY_ID_PATH = "/timetable/versions/*";
   private static final String TIMETABLE_VERSION_CHANGES_PATH = "/timetable/versions/*/changes";
+  private static final String TIMETABLE_ROLLBACK_PREVIEW_PATH = "/timetable/rollback_preview";
+  private static final String TIMETABLE_ROLLBACKS_PATH = "/timetable/rollbacks";
   private static final String COMPLAINTS_STRING_BEFORE_ID = "complaints";
   static final RequestMatcher PUBLIC_BADGE = new AntPathRequestMatcher("/badges/*", GET.name());
   private final CourseAssignmentService courseAssignmentService;
@@ -370,6 +372,8 @@ public class SecurityConf {
                     antMatcher(GET, TIMETABLE_VERSIONS_PATH),
                     antMatcher(GET, TIMETABLE_VERSION_BY_ID_PATH),
                     antMatcher(GET, TIMETABLE_VERSION_CHANGES_PATH),
+                    antMatcher(GET, TIMETABLE_ROLLBACK_PREVIEW_PATH),
+                    antMatcher(POST, TIMETABLE_ROLLBACKS_PATH),
                     antMatcher(GET, "/promotions"),
                     antMatcher(PUT, "/promotions"),
                     antMatcher(GET, "/promotions/*"),
@@ -1221,6 +1225,10 @@ public class SecurityConf {
                     .requestMatchers(GET, TIMETABLE_VERSION_CHANGES_PATH)
                     .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
                     .requestMatchers(GET, TIMETABLE_VERSION_BY_ID_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(GET, TIMETABLE_ROLLBACK_PREVIEW_PATH)
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
+                    .requestMatchers(POST, TIMETABLE_ROLLBACKS_PATH)
                     .hasAnyRole(MANAGER.getRole(), ADMIN.getRole(), ORGANIZER.getRole())
                     .requestMatchers(GET, "/promotions")
                     .hasAnyRole(
