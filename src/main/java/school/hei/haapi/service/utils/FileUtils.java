@@ -45,8 +45,11 @@ public class FileUtils {
   public static MultipartFile multipartFileFromFile(File file) {
     try {
       FileInputStream input = new FileInputStream(file);
-      return new MockMultipartFile(
-          file.getName(), file.getName(), Files.probeContentType(file.toPath()), input);
+      String contentType = Files.probeContentType(file.toPath());
+      if (contentType == null) {
+        contentType = "application/octet-stream";
+      }
+      return new MockMultipartFile(file.getName(), file.getName(), contentType, input);
     } catch (IOException e) {
       throw new RuntimeException("Failed to convert File to MultipartFile", e);
     }

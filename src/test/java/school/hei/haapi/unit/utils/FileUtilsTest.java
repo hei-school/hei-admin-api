@@ -47,7 +47,7 @@ class FileUtilsTest {
 
   @Test
   void shouldHandleBinaryFiles() throws IOException {
-    var fileName = "test.bin";
+    var fileName = "test.unknownext";
     byte[] binaryContent = {0x01, 0x02, 0x03, 0x04};
     var testFile = createBinaryTestFile(fileName, binaryContent);
 
