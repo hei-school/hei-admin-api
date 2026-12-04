@@ -15,6 +15,14 @@ public interface EventRepository extends JpaRepository<Event, String> {
   @Query("SELECT e FROM Event e WHERE e.beginDatetime BETWEEN :from AND :to")
   List<Event> findEventsBetweenInstant(Instant from, Instant to);
 
+  /** Events that begin inside [from, to). */
+  List<Event> findAllByBeginDatetimeGreaterThanEqualAndBeginDatetimeLessThan(
+      Instant from, Instant to);
+
+  /** Events whose time span crosses [from, to). */
+  @Query("SELECT e FROM Event e WHERE e.beginDatetime < :to AND e.endDatetime > :from")
+  List<Event> findAllOverlapping(Instant from, Instant to);
+
   /**
    * @param titlePattern optional title pattern (supports SQL ILIKE syntax, e.g., "%title%")
    */
