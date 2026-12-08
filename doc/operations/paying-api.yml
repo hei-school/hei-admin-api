@@ -1343,6 +1343,43 @@ operations:
           $ref: '../components.yml#/components/responses/429'
         '500':
           $ref: '../components.yml#/components/responses/500'
+  retryMpbsVerifications:
+    post:
+      tags:
+        - Paying
+      summary: Re-ask the PSP about mobile payments whose verification never completed
+      description: >-
+        Manual fallback for when the scheduled verification did not run: mobile
+        payments left PENDING, or already turned FAILED while their fee went
+        LATE, are checked again against the PSP as long as they carry a
+        transaction reference. A payment confirmed by the PSP is debited from its
+        fee; one the PSP is still verifying goes back to PENDING, and so does its
+        fee; one whose reference is unknown to the PSP is left untouched and
+        reported as REFERENCE_NOT_FOUND_IN_PSP.
+      operationId: retryMpbsVerifications
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '../components.yml#/components/schemas/RetryMpbsVerification'
+      responses:
+        '200':
+          description: What the PSP answered for each retried mobile payment
+          content:
+            application/json:
+              schema:
+                $ref: '../components.yml#/components/schemas/MpbsVerificationRetryResult'
+        '400':
+          $ref: '../components.yml#/components/responses/400'
+        '403':
+          $ref: '../components.yml#/components/responses/403'
+        '404':
+          $ref: '../components.yml#/components/responses/404'
+        '429':
+          $ref: '../components.yml#/components/responses/429'
+        '500':
+          $ref: '../components.yml#/components/responses/500'
   getMpbsVerifications:
     get:
       tags:
