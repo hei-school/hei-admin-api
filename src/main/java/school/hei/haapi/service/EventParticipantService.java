@@ -2,6 +2,7 @@ package school.hei.haapi.service;
 
 import static java.time.Instant.now;
 import static org.springframework.data.domain.Sort.Direction.ASC;
+import static org.springframework.data.domain.Sort.Direction.DESC;
 import static school.hei.haapi.endpoint.rest.model.AttendanceStatus.MISSING;
 import static school.hei.haapi.endpoint.rest.model.AttendanceStatus.UNCHECKED;
 import static school.hei.haapi.model.User.Status.ENABLED;
@@ -45,7 +46,10 @@ public class EventParticipantService {
       TimeRange<Instant> eventBeginRange) {
 
     Pageable pageable =
-        PageRequest.of(page.getValue() - 1, pageSize.getValue(), Sort.by(ASC, "participant.ref"));
+        PageRequest.of(
+            page.getValue() - 1,
+            pageSize.getValue(),
+            Sort.by(DESC, "event.beginDatetime").and(Sort.by(ASC, "participant.ref")));
 
     return eventParticipantDao.findByCriteria(
         eventId, pageable, groupRef, name, ref, attendanceStatus, eventBeginRange);
