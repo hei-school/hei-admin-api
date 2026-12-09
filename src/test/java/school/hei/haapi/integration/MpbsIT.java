@@ -73,7 +73,6 @@ import school.hei.haapi.service.MpbsVerificationService;
 import software.amazon.awssdk.services.eventbridge.EventBridgeClient;
 
 public class MpbsIT extends FacadeITMockedThirdParties {
-  /** Transaction references the Vola mock answers 404 for. */
   private static final String UNKNOWN_PSP_ID_PREFIX = "unknown-psp-";
 
   @MockBean private EventBridgeClient eventBridgeClientMock;

@@ -30,11 +30,6 @@ import school.hei.haapi.model.mpbs.Mpbs;
 import school.hei.haapi.model.psp.vola.api.VolaClient;
 import school.hei.haapi.repository.MpbsRepository;
 
-/**
- * Manually re-runs the PSP verification of mobile payments the scheduled verification left behind:
- * those still PENDING, and those already given up on as FAILED while their fee went LATE. A payment
- * whose transaction reference is unknown to the PSP is reported, never rewritten.
- */
 @Service
 @AllArgsConstructor
 @Slf4j
