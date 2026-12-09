@@ -228,14 +228,14 @@ class MpbsVerificationRetryTest {
     when(mpbsRepositoryMock.findById("successful")).thenReturn(Optional.of(successful));
     when(mpbsRepositoryMock.findById("withoutReference")).thenReturn(Optional.of(withoutReference));
     when(mpbsRepositoryMock.findById("unknown")).thenReturn(Optional.empty());
+    var successfulIds = List.of("successful");
+    var withoutReferenceIds = List.of("withoutReference");
+    var unknownIds = List.of("unknown");
 
+    assertThrows(BadRequestException.class, () -> subject.retryVerifications(successfulIds, null));
     assertThrows(
-        BadRequestException.class, () -> subject.retryVerifications(List.of("successful"), null));
-    assertThrows(
-        BadRequestException.class,
-        () -> subject.retryVerifications(List.of("withoutReference"), null));
-    assertThrows(
-        NotFoundException.class, () -> subject.retryVerifications(List.of("unknown"), null));
+        BadRequestException.class, () -> subject.retryVerifications(withoutReferenceIds, null));
+    assertThrows(NotFoundException.class, () -> subject.retryVerifications(unknownIds, null));
     verify(volaClientMock, never()).get(any(), any(), any());
   }
 
