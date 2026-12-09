@@ -9,22 +9,30 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static school.hei.haapi.endpoint.rest.model.FeeCategory.UNKNOWN;
+import static school.hei.haapi.endpoint.rest.model.FeeStatusEnum.LATE;
 import static school.hei.haapi.endpoint.rest.model.FeeStatusEnum.PAID;
 import static school.hei.haapi.endpoint.rest.model.FeeTypeEnum.TUITION;
 import static school.hei.haapi.endpoint.rest.model.MobileMoneyType.ORANGE_MONEY;
+import static school.hei.haapi.endpoint.rest.model.MpbsStatus.FAILED;
 import static school.hei.haapi.endpoint.rest.model.MpbsStatus.PENDING;
+import static school.hei.haapi.endpoint.rest.model.MpbsStatus.SUCCESS;
+import static school.hei.haapi.endpoint.rest.model.MpbsVerificationRetryOutcome.REFERENCE_NOT_FOUND_IN_PSP;
+import static school.hei.haapi.endpoint.rest.model.MpbsVerificationRetryOutcome.VERIFIED;
 import static school.hei.haapi.integration.conf.ApiAssertions.assertThrowsForbiddenException;
 import static school.hei.haapi.integration.conf.TestAuth.tokenFor;
 import static school.hei.haapi.integration.conf.TestMocks.setUpEventBridge;
 import static school.hei.haapi.integration.conf.TestMocks.setUpS3Service;
+import static school.hei.haapi.integration.testData.FeeTestData.createFeeWithStatus;
 import static school.hei.haapi.integration.testData.FeeTestData.createPendingFee;
 import static school.hei.haapi.integration.testData.ManagerTestData.hasina;
 import static school.hei.haapi.integration.testData.MonitorTestData.monitorOfAxel;
 import static school.hei.haapi.integration.testData.MpbsTestData.createCrupdateMpbs;
+import static school.hei.haapi.integration.testData.MpbsTestData.createMpbsWithStatus;
 import static school.hei.haapi.integration.testData.MpbsTestData.createPendingMpbs;
 import static school.hei.haapi.integration.testData.StudentTestData.axel;
 import static school.hei.haapi.integration.testData.StudentTestData.freddy;
 import static school.hei.haapi.model.psp.vola.api.gen.client.model.Payment.VerificationStatusEnum.SUCCEEDED;
+import static school.hei.haapi.service.MpbsVerificationRetryService.HIGHEST_MAX_COUNT;
 
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -36,7 +44,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import school.hei.haapi.endpoint.rest.api.PayingApi;
 import school.hei.haapi.endpoint.rest.client.ApiClient;
 import school.hei.haapi.endpoint.rest.client.ApiException;
@@ -44,6 +54,8 @@ import school.hei.haapi.endpoint.rest.model.CreateFee;
 import school.hei.haapi.endpoint.rest.model.CrupdateMpbs;
 import school.hei.haapi.endpoint.rest.model.FeeFrequency;
 import school.hei.haapi.endpoint.rest.model.FeeStatusEnum;
+import school.hei.haapi.endpoint.rest.model.MpbsVerificationRetryItem;
+import school.hei.haapi.endpoint.rest.model.RetryMpbsVerification;
 import school.hei.haapi.integration.conf.FacadeITMockedThirdParties;
 import school.hei.haapi.integration.conf.TestUtils;
 import school.hei.haapi.model.Fee;
@@ -61,6 +73,8 @@ import school.hei.haapi.service.MpbsVerificationService;
 import software.amazon.awssdk.services.eventbridge.EventBridgeClient;
 
 public class MpbsIT extends FacadeITMockedThirdParties {
+  private static final String UNKNOWN_PSP_ID_PREFIX = "unknown-psp-";
+
   @MockBean private EventBridgeClient eventBridgeClientMock;
   @MockBean private VolaClient volaClientMock;
 
@@ -141,6 +155,9 @@ public class MpbsIT extends FacadeITMockedThirdParties {
         .thenAnswer(
             invocation -> {
               String pspId = invocation.getArgument(1);
+              if (pspId.startsWith(UNKNOWN_PSP_ID_PREFIX)) {
+                throw new HttpClientErrorException(HttpStatus.NOT_FOUND);
+              }
               return Payment.builder()
                   .pspPayment(
                       PspPayment.builder()
@@ -310,6 +327,72 @@ public class MpbsIT extends FacadeITMockedThirdParties {
             .orElseThrow();
 
     assertEquals(PAID, lastStatus);
+  }
+
+  @Test
+  void manager_retry_verification_of_a_given_mobile_payment_ok() throws ApiException {
+    var lateFee = saveLateFee(studentFreddy);
+    var failedMpbs = saveFailedMpbs(studentFreddy, lateFee, "psp-" + randomUUID());
+
+    var actual =
+        apiAs(managerToken)
+            .retryMpbsVerifications(
+                new RetryMpbsVerification().mpbsIds(List.of(failedMpbs.getId())));
+
+    assertEquals(1, actual.getRetried());
+    assertEquals(1, actual.getVerified());
+    var item = actual.getItems().getFirst();
+    assertEquals(VERIFIED, item.getOutcome());
+    assertEquals(FAILED, item.getPreviousStatus());
+    assertEquals(SUCCESS, item.getNewStatus());
+    assertEquals(PAID, item.getFeeStatus());
+    assertEquals(PAID, feeRepository.findById(lateFee.getId()).orElseThrow().getStatus());
+  }
+
+  @Test
+  void manager_retry_verification_of_every_stale_mobile_payment_ok() throws ApiException {
+    var lateFee = saveLateFee(studentFreddy);
+    var failedMpbs = saveFailedMpbs(studentFreddy, lateFee, "psp-" + randomUUID());
+    var unknownFee = saveLateFee(studentFreddy);
+    var unknownReferenceMpbs =
+        saveFailedMpbs(studentFreddy, unknownFee, UNKNOWN_PSP_ID_PREFIX + randomUUID());
+
+    var actual =
+        apiAs(managerToken)
+            .retryMpbsVerifications(new RetryMpbsVerification().maxCount(HIGHEST_MAX_COUNT));
+
+    assertEquals(VERIFIED, outcomeOf(actual.getItems(), failedMpbs.getId()));
+    assertEquals(
+        REFERENCE_NOT_FOUND_IN_PSP, outcomeOf(actual.getItems(), unknownReferenceMpbs.getId()));
+    assertEquals(
+        FAILED, mpbsRepository.findById(unknownReferenceMpbs.getId()).orElseThrow().getStatus());
+    assertEquals(LATE, feeRepository.findById(unknownFee.getId()).orElseThrow().getStatus());
+  }
+
+  @Test
+  void student_retry_verification_ko() {
+    var api = apiAs(axelToken);
+
+    assertThrowsForbiddenException(() -> api.retryMpbsVerifications(new RetryMpbsVerification()));
+  }
+
+  private Fee saveLateFee(User student) {
+    var fee = feeRepository.save(createFeeWithStatus(student, 50_000, now().minus(10, DAYS), LATE));
+    createdFeeIds.add(fee.getId());
+    return fee;
+  }
+
+  private Mpbs saveFailedMpbs(User student, Fee fee, String pspId) {
+    return mpbsRepository.save(createMpbsWithStatus(pspId, student, fee, 50_000, FAILED));
+  }
+
+  private static school.hei.haapi.endpoint.rest.model.MpbsVerificationRetryOutcome outcomeOf(
+      List<MpbsVerificationRetryItem> items, String mpbsId) {
+    return items.stream()
+        .filter(item -> mpbsId.equals(item.getMpbsId()))
+        .findFirst()
+        .orElseThrow()
+        .getOutcome();
   }
 
   private school.hei.haapi.endpoint.rest.model.Fee createFeeThroughApi(User student)

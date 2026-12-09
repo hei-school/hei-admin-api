@@ -292,6 +292,8 @@ paths:
     $ref: './operations/paying-api.yml#/operations/studentsFeesMpbs'
   /mpbs/verify:
     $ref: './operations/paying-api.yml#/operations/verifyMpbs'
+  /mpbs/verifications/retry:
+    $ref: './operations/paying-api.yml#/operations/retryMpbsVerifications'
   '/students/{student_id}/fees/{fee_id}/mpbs/verifications':
     $ref: './operations/paying-api.yml#/operations/getMpbsVerifications'
   '/students/{student_id}/fees/{fee_id}/payments':

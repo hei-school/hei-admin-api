@@ -1432,6 +1432,81 @@ components:
         comment:
           type: string
           description: In particular, PSP error messages go here
+    RetryMpbsVerification:
+      type: object
+      description: >-
+        Manual fallback used when the scheduled verification did not run: it asks
+        the PSP again about mobile payments still being verified, or already given
+        up on, while their fee is not paid yet.
+      properties:
+        mpbs_ids:
+          type: array
+          description: >-
+            Restrict the retry to these mobile payments. When omitted, every
+            PENDING or FAILED mobile payment carrying a transaction reference and
+            attached to an unpaid fee is retried.
+          items:
+            type: string
+        max_count:
+          type: integer
+          description: >-
+            Safety bound on how many mobile payments are retried in one call.
+            Defaults to 50, and is capped at 200. Ignored when mpbs_ids is given.
+    MpbsVerificationRetryOutcome:
+      type: string
+      description: >-
+        What the PSP answered for one retried mobile payment. VERIFIED means the
+        payment was confirmed and the fee debited; STILL_VERIFYING means the PSP
+        is not done yet, so the payment goes back to PENDING and the fee back to
+        PENDING too; FAILED_IN_PSP means the PSP explicitly rejected it;
+        REFERENCE_NOT_FOUND_IN_PSP means the transaction reference is unknown to
+        the PSP, so nothing was changed; ERROR means the retry itself failed.
+      enum:
+        - VERIFIED
+        - STILL_VERIFYING
+        - FAILED_IN_PSP
+        - REFERENCE_NOT_FOUND_IN_PSP
+        - ERROR
+    MpbsVerificationRetryItem:
+      type: object
+      properties:
+        mpbs_id:
+          type: string
+        psp_id:
+          type: string
+        fee_id:
+          type: string
+        student:
+          $ref: '#/components/schemas/UserIdentifier'
+        previous_status:
+          $ref: '#/components/schemas/MpbsStatus'
+        new_status:
+          $ref: '#/components/schemas/MpbsStatus'
+        fee_status:
+          $ref: '#/components/schemas/FeeStatusEnum'
+        outcome:
+          $ref: '#/components/schemas/MpbsVerificationRetryOutcome'
+        message:
+          type: string
+    MpbsVerificationRetryResult:
+      type: object
+      properties:
+        retried:
+          type: integer
+        verified:
+          type: integer
+        still_verifying:
+          type: integer
+        failed_in_psp:
+          type: integer
+        reference_not_found_in_psp:
+          type: integer
+        errored:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpbsVerificationRetryItem'
     EventBase:
       type: object
       properties:

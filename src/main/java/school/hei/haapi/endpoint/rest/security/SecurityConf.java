@@ -177,6 +177,7 @@ public class SecurityConf {
                     antMatcher(PUT, "/fees/payments/receipts/raw"),
                     antMatcher(GET, "/fees/*"),
                     antMatcher(POST, "/mpbs/verify"),
+                    antMatcher(POST, "/mpbs/verifications/retry"),
                     antMatcher(GET, "/cors"),
                     antMatcher(GET, "/cors/*"),
                     antMatcher(POST, "/cors/*/comment"),
@@ -641,6 +642,8 @@ public class SecurityConf {
                     .requestMatchers(GET, "/fees/advanced-stats/export")
                     .hasAnyRole(MANAGER.getRole(), ADMIN.getRole())
                     .requestMatchers(POST, "/mpbs/verify")
+                    .hasAnyRole(MANAGER.getRole(), ADMIN.getRole())
+                    .requestMatchers(POST, "/mpbs/verifications/retry")
                     .hasAnyRole(MANAGER.getRole(), ADMIN.getRole())
                     .requestMatchers(new SelfMatcher(GET, "/students/*/fees/*/mpbs", "students"))
                     .hasAnyRole(STUDENT.getRole(), ADMIN.getRole())
