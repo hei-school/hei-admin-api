@@ -589,7 +589,8 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     var outside = generateOneDocumentFor(student, 4252L);
 
     var listed =
-        anApi(adminToken).getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15);
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, null);
 
     assertEquals(1, listed.size(), "a document outside the promotion must not leak in");
     assertEquals(inside.getId(), listed.getFirst().getId());
@@ -605,14 +606,45 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     var pending =
         anApi(adminToken)
             .getPromotionDocumensoDocuments(
-                promotion.getId(), null, DocumensoDocumentStatus.PENDING, 1, 15);
+                promotion.getId(), null, DocumensoDocumentStatus.PENDING, 1, 15, null);
     var completed =
         anApi(adminToken)
             .getPromotionDocumensoDocuments(
-                promotion.getId(), null, DocumensoDocumentStatus.COMPLETED, 1, 15);
+                promotion.getId(), null, DocumensoDocumentStatus.COMPLETED, 1, 15, null);
 
     assertEquals(1, pending.size());
     assertTrue(completed.isEmpty(), "nothing is signed yet, so the filter must exclude it");
+  }
+
+  @Test
+  void promotion_documents_can_be_filtered_by_student_ref() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var searched = enrolled.getFirst();
+    var expected = generateOneDocumentFor(searched, 4254L);
+    generateOneDocumentFor(enrolled.getLast(), 4255L);
+
+    var found =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, null, 1, 15, searched.getRef().toLowerCase());
+    var foundButNotSigned =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(),
+                null,
+                DocumensoDocumentStatus.COMPLETED,
+                1,
+                15,
+                searched.getRef());
+    var unknown =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, "not-a-ref");
+
+    assertEquals(1, found.size());
+    assertEquals(expected.getId(), found.getFirst().getId());
+    assertTrue(foundButNotSigned.isEmpty());
+    assertTrue(unknown.isEmpty());
   }
 
   @Test
@@ -620,7 +652,8 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     var promotion = aPromotionOfTwoStudents();
 
     var listed =
-        anApi(adminToken).getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15);
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, null);
 
     assertTrue(listed.isEmpty());
   }
@@ -632,7 +665,7 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     assertThrowsForbiddenException(
         () ->
             anApi(studentToken)
-                .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15));
+                .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, null));
   }
 
   private Promotion aPromotionOfTwoStudents() {
