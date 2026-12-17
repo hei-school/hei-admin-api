@@ -589,7 +589,8 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     var outside = generateOneDocumentFor(student, 4252L);
 
     var listed =
-        anApi(adminToken).getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15);
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, null);
 
     assertEquals(1, listed.size(), "a document outside the promotion must not leak in");
     assertEquals(inside.getId(), listed.getFirst().getId());
@@ -605,14 +606,172 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     var pending =
         anApi(adminToken)
             .getPromotionDocumensoDocuments(
-                promotion.getId(), null, DocumensoDocumentStatus.PENDING, 1, 15);
+                promotion.getId(), null, DocumensoDocumentStatus.PENDING, 1, 15, null);
     var completed =
         anApi(adminToken)
             .getPromotionDocumensoDocuments(
-                promotion.getId(), null, DocumensoDocumentStatus.COMPLETED, 1, 15);
+                promotion.getId(), null, DocumensoDocumentStatus.COMPLETED, 1, 15, null);
 
     assertEquals(1, pending.size());
     assertTrue(completed.isEmpty(), "nothing is signed yet, so the filter must exclude it");
+  }
+
+  @Test
+  void promotion_documents_can_be_filtered_by_student_ref() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var searched = generateOneDocumentFor(enrolled.getFirst(), 4254L);
+    generateOneDocumentFor(enrolled.getLast(), 4255L);
+
+    var listed =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, null, 1, 15, enrolled.getFirst().getRef());
+
+    assertEquals(1, listed.size(), "the other student's document must be excluded");
+    assertEquals(searched.getId(), listed.getFirst().getId());
+  }
+
+  @Test
+  void promotion_documents_can_be_filtered_by_student_ref_ignoring_case() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var searched = generateOneDocumentFor(enrolled.getFirst(), 4256L);
+    generateOneDocumentFor(enrolled.getLast(), 4257L);
+
+    var listed =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, null, 1, 15, enrolled.getFirst().getRef().toLowerCase());
+
+    assertEquals(1, listed.size(), "the case of the ref must not matter");
+    assertEquals(searched.getId(), listed.getFirst().getId());
+  }
+
+  @Test
+  void promotion_documents_can_be_filtered_by_partial_student_ref() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var searched = generateOneDocumentFor(enrolled.getFirst(), 4258L);
+    generateOneDocumentFor(enrolled.getLast(), 4259L);
+
+    var listed =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, null, 1, 15, enrolled.getFirst().getRef().substring(3));
+
+    assertEquals(1, listed.size(), "a part of the ref must be enough");
+    assertEquals(searched.getId(), listed.getFirst().getId());
+  }
+
+  @Test
+  void promotion_documents_can_be_filtered_by_student_ref_and_status() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var studentRef = enrolled.getFirst().getRef();
+    generateOneDocumentFor(enrolled.getFirst(), 4260L);
+
+    var pending =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, DocumensoDocumentStatus.PENDING, 1, 15, studentRef);
+    var completed =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, DocumensoDocumentStatus.COMPLETED, 1, 15, studentRef);
+
+    assertEquals(1, pending.size());
+    assertTrue(completed.isEmpty(), "both filters must apply together");
+  }
+
+  @Test
+  void an_unknown_student_ref_lists_nothing() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    generateOneDocumentFor(enrolled.getFirst(), 4261L);
+
+    var listed =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, "not-a-ref");
+
+    assertTrue(listed.isEmpty());
+  }
+
+  @Test
+  void a_signed_document_can_be_found_by_student_ref() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var studentRef = enrolled.getFirst().getRef();
+    var signed = generateOneDocumentFor(enrolled.getFirst(), 4262L);
+    var toSign = documensoDocumentRepository.findById(signed.getId()).orElseThrow();
+    toSign.setStatus(COMPLETED);
+    documensoDocumentRepository.save(toSign);
+
+    var withoutStatus =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, studentRef);
+    var completed =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, DocumensoDocumentStatus.COMPLETED, 1, 15, studentRef);
+
+    assertEquals(1, withoutStatus.size(), "without a status, signed documents are listed too");
+    assertEquals(signed.getId(), withoutStatus.getFirst().getId());
+    assertEquals(1, completed.size());
+    assertEquals(signed.getId(), completed.getFirst().getId());
+  }
+
+  @Test
+  void a_student_ref_of_another_promotion_lists_nothing() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var otherPromotion = aPromotionOfTwoStudents();
+    var outsider = userRepository.findAllStudentsByPromotionId(otherPromotion.getId()).getFirst();
+    generateOneDocumentFor(enrolled.getFirst(), 4263L);
+    generateOneDocumentFor(outsider, 4264L);
+
+    var listed =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, null, 1, 15, outsider.getRef());
+
+    assertTrue(listed.isEmpty(), "the search must not leave the promotion");
+  }
+
+  @Test
+  void a_blank_student_ref_lists_every_document_of_the_promotion() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    generateOneDocumentFor(enrolled.getFirst(), 4265L);
+    generateOneDocumentFor(enrolled.getLast(), 4266L);
+
+    var withEmptyRef =
+        anApi(adminToken).getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, "");
+    var withSpaces =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, "   ");
+
+    assertEquals(2, withEmptyRef.size());
+    assertEquals(2, withSpaces.size());
+  }
+
+  @Test
+  void a_document_of_the_second_page_is_found_on_the_first_by_student_ref() throws Exception {
+    var promotion = aPromotionOfTwoStudents();
+    var enrolled = userRepository.findAllStudentsByPromotionId(promotion.getId());
+    var oldest = generateOneDocumentFor(enrolled.getFirst(), 4267L);
+    var latest = generateOneDocumentFor(enrolled.getLast(), 4268L);
+
+    var firstPage =
+        anApi(adminToken).getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 1, null);
+    var searched =
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(
+                promotion.getId(), null, null, 1, 1, enrolled.getFirst().getRef());
+
+    assertEquals(latest.getId(), firstPage.getFirst().getId());
+    assertEquals(1, searched.size(), "the filter must apply before the pagination");
+    assertEquals(oldest.getId(), searched.getFirst().getId());
   }
 
   @Test
@@ -620,7 +779,8 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     var promotion = aPromotionOfTwoStudents();
 
     var listed =
-        anApi(adminToken).getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15);
+        anApi(adminToken)
+            .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, null);
 
     assertTrue(listed.isEmpty());
   }
@@ -632,7 +792,7 @@ class DocumensoIT extends FacadeITMockedThirdParties {
     assertThrowsForbiddenException(
         () ->
             anApi(studentToken)
-                .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15));
+                .getPromotionDocumensoDocuments(promotion.getId(), null, null, 1, 15, null));
   }
 
   private Promotion aPromotionOfTwoStudents() {

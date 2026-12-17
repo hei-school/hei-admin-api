@@ -141,6 +141,11 @@ operations:
           in: query
           schema:
             $ref: '../components.yml#/components/schemas/PageSize'
+        - name: student_ref
+          in: query
+          description: Filter documents by student ref
+          schema:
+            type: string
       responses:
         '200':
           description: The promotion's documents

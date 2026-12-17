@@ -509,6 +509,28 @@ public class EventIT extends FacadeITMockedThirdParties {
   }
 
   @Test
+  void get_missing_event_participants_sorted_by_most_recent_first() throws ApiException {
+    var api = apiAs(managerToken);
+
+    var absences =
+        api.getAllEventParticipants(
+            null,
+            1,
+            50,
+            INTEGRATION_EVENT_BEGIN.minusSeconds(1),
+            COURSE_EVENT_BEGIN.plusSeconds(1),
+            MISSING,
+            List.of(groupOne.getRef()),
+            null,
+            null);
+
+    // the course event (June 20) is more recent than the integration day (June 8)
+    assertEquals(
+        List.of(axelMissesCourseEvent.getId(), tolojanaharyMissesIntegration.getId()),
+        absences.stream().map(a -> a.getEventParticipant().getId()).toList());
+  }
+
+  @Test
   void manager_create_event_with_is_online_ok() throws ApiException {
     var api = apiAs(managerToken);
 

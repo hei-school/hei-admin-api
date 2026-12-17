@@ -1,3 +1,24 @@
+# [1.188.0](https://github.com/hei-school/hei-admin-api/compare/v1.187.1...v1.188.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* absences list sorted by event begin_datetime desc ([7ff380b](https://github.com/hei-school/hei-admin-api/commit/7ff380ba709bf132d53252663de0cbbfb71f10b0))
+* compute yearly results for every level once a promotion's cycle is over ([47e080b](https://github.com/hei-school/hei-admin-api/commit/47e080bcc52ddaa504bef4d26b2bb7ba28c2ec39))
+* default to application/octet-stream when content type is unknown ([66acbbc](https://github.com/hei-school/hei-admin-api/commit/66acbbc79f84243b73559d9d84d3f53de5367a12))
+* ignore student with yearly result null ([1593685](https://github.com/hei-school/hei-admin-api/commit/1593685315fc403669b47a1665a1b53f7463f9a9))
+* repair migration collision ([1ffebe2](https://github.com/hei-school/hei-admin-api/commit/1ffebe27c84a1b1ac68a42ef055d01a7d5d05479))
+
+
+### Features
+
+* add lms_tmp_password to whoami ([a40df26](https://github.com/hei-school/hei-admin-api/commit/a40df269fe5a8e81fe77c119dbd7dacd760fd831))
+* **db:** create function get_course_attendance_rate by course code and academic year ([ad435de](https://github.com/hei-school/hei-admin-api/commit/ad435de1b1d47e3c49bd5fac36d3683e51dbd99e))
+* filter student's document by ref ([0e0de4b](https://github.com/hei-school/hei-admin-api/commit/0e0de4bd702ef4291970457281934c6b214b93aa))
+* retry the PSP verification of mobile payments left stale ([55d3db0](https://github.com/hei-school/hei-admin-api/commit/55d3db072aa874985081f41270236c1e65e51636))
+
+
+
 ## [1.187.1](https://github.com/hei-school/hei-admin-api/compare/v1.187.0...v1.187.1) (2026-11-18)
 
 
@@ -125,20 +146,6 @@
 ### Features
 
 * create group contact automatically while creating a student group ([82c34dd](https://github.com/hei-school/hei-admin-api/commit/82c34dd4f23dda38d34432f3adfe0afaaecfea9d))
-
-
-
-# [1.176.0](https://github.com/hei-school/hei-admin-api/compare/v1.175.0...v1.176.0) (2026-09-25)
-
-
-### Bug Fixes
-
-* remove unused status and send sms by file ([d33ab00](https://github.com/hei-school/hei-admin-api/commit/d33ab0008a4458ac9ae419ef8447d335dab54ba1))
-
-
-### Features
-
-* documenso folders ([1cb2d07](https://github.com/hei-school/hei-admin-api/commit/1cb2d07f46f062e6c98c787b9c029460ff321450))
 
 
 

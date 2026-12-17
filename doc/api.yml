@@ -292,6 +292,8 @@ paths:
     $ref: './operations/paying-api.yml#/operations/studentsFeesMpbs'
   /mpbs/verify:
     $ref: './operations/paying-api.yml#/operations/verifyMpbs'
+  /mpbs/verifications/retry:
+    $ref: './operations/paying-api.yml#/operations/retryMpbsVerifications'
   '/students/{student_id}/fees/{fee_id}/mpbs/verifications':
     $ref: './operations/paying-api.yml#/operations/getMpbsVerifications'
   '/students/{student_id}/fees/{fee_id}/payments':
@@ -418,10 +420,35 @@ paths:
     $ref: './operations/complaint-api.yml#/operations/complaintHistory'
   '/students/{student_id}/complaints':
     $ref: './operations/complaint-api.yml#/operations/studentComplaints'
+  '/complaints/{complaint_id}/attachments':
+    $ref: './operations/complaint-api.yml#/operations/complaintAttachments'
+  '/complaints/{complaint_id}/attachments/raw':
+    $ref: './operations/complaint-api.yml#/operations/uploadComplaintAttachment'
   /complaint-routings:
     $ref: './operations/complaint-api.yml#/operations/complaintRoutings'
   /complaint-routings/last:
     $ref: './operations/complaint-api.yml#/operations/lastComplaintRouting'
+  # Timetable
+  /timetable/template:
+    $ref: './operations/events-api.yml#/operations/timetableTemplate'
+  /timetable/imports:
+    $ref: './operations/events-api.yml#/operations/timetableImports'
+  '/timetable/imports/{import_id}':
+    $ref: './operations/events-api.yml#/operations/timetableImportById'
+  '/timetable/imports/{import_id}/file':
+    $ref: './operations/events-api.yml#/operations/timetableImportFile'
+  '/timetable/imports/{import_id}/publication':
+    $ref: './operations/events-api.yml#/operations/timetableImportPublication'
+  /timetable/versions:
+    $ref: './operations/events-api.yml#/operations/timetableVersions'
+  '/timetable/versions/{version_id}':
+    $ref: './operations/events-api.yml#/operations/timetableVersionById'
+  '/timetable/versions/{version_id}/changes':
+    $ref: './operations/events-api.yml#/operations/timetableVersionChanges'
+  /timetable/rollback_preview:
+    $ref: './operations/events-api.yml#/operations/timetableRollbackPreview'
+  /timetable/rollbacks:
+    $ref: './operations/events-api.yml#/operations/timetableRollbacks'
   # Documenso
   /documenso-templates:
     $ref: './operations/documenso-api.yml#/operations/documensoTemplates'
