@@ -64,10 +64,12 @@ public class DocumensoDocumentController {
       @PathVariable("id") String promotionId,
       @RequestParam(name = "level", required = false) StudentLevel level,
       @RequestParam(name = "status", required = false) DocumensoDocumentStatus status,
+      @RequestParam(name = "student_ref", required = false) String studentRef,
       @RequestParam(name = "page") PageFromOne page,
       @RequestParam(name = "page_size") BoundedPageSize pageSize) {
     return documensoDocumentService
-        .getByPromotionId(promotionId, level, documensoMapper.toDomain(status), page, pageSize)
+        .getByPromotionId(
+            promotionId, level, documensoMapper.toDomain(status), studentRef, page, pageSize)
         .stream()
         .map(documensoMapper::toRest)
         .toList();

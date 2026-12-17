@@ -238,12 +238,13 @@ public class DocumensoDocumentService {
       String promotionId,
       StudentLevel level,
       DocumensoDocumentStatus status,
+      String studentRef,
       PageFromOne page,
       BoundedPageSize pageSize) {
     var studentIds =
         userRepository.findAllStudentsByPromotionId(promotionId).stream().map(User::getId).toList();
     var pageable = PageRequest.of(page.getValue() - 1, pageSize.getValue());
-    return documensoDocumentDao.filterByCriteria(studentIds, level, status, pageable);
+    return documensoDocumentDao.filterByCriteria(studentIds, level, status, studentRef, pageable);
   }
 
   public String getSignedFileUrl(String documentId, String requestingUserId) {

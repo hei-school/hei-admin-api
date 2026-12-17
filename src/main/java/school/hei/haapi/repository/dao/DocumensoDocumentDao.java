@@ -21,6 +21,7 @@ public class DocumensoDocumentDao {
       Collection<String> subjectIds,
       StudentLevel level,
       DocumensoDocumentStatus status,
+      String studentRef,
       Pageable pageable) {
     if (subjectIds == null || subjectIds.isEmpty()) {
       return List.of();
@@ -38,6 +39,13 @@ public class DocumensoDocumentDao {
 
     if (status != null) {
       predicates.add(builder.equal(root.get("status"), status));
+    }
+
+    if (studentRef != null && !studentRef.isBlank()) {
+      predicates.add(
+          builder.like(
+              builder.lower(root.get("subject").get("ref")),
+              "%" + studentRef.trim().toLowerCase() + "%"));
     }
 
     query.where(predicates.toArray(new Predicate[0]));
